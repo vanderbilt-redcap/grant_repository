@@ -153,9 +153,10 @@ class GrantRepository extends AbstractExternalModule
 			'combine_checkbox_values' => true
 		];
 
+		$getDataParams['filterLogic'] = "[grants_use] = '1'";
+		$getDataParams['filterType'] = "RECORD";
 		if (!isset($searchParams['show_all'])) {
-			$getDataParams['filterLogic'] = "[grants_date] > '$thresholdDate'";
-			$getDataParams['filterType'] = "RECORD";
+			$getDataParams['filterLogic'] .= " && [grants_date] > '$thresholdDate'";
 		}
 
 		$result = Records::getData($getDataParams);
