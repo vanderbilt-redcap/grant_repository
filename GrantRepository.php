@@ -153,9 +153,10 @@ class GrantRepository extends AbstractExternalModule
 			'combine_checkbox_values' => true
 		];
 
+		$getDataParams['filterLogic'] = "[grants_use] = '1'";
+		$getDataParams['filterType'] = "RECORD";
 		if (!isset($searchParams['show_all'])) {
-			$getDataParams['filterLogic'] = "[grants_date] > '$thresholdDate'";
-			$getDataParams['filterType'] = "RECORD";
+			$getDataParams['filterLogic'] .= " && [grants_date] > '$thresholdDate'";
 		}
 
 		$result = Records::getData($getDataParams);
@@ -526,28 +527,26 @@ class GrantRepository extends AbstractExternalModule
 					$fileName = $zip->getNameIndex($i);
 					if (str_ends_with($fileName, '/')) {
 						continue;
-					} else {
-						if ($fileContent !== false) {
-							$fullFilePath = $outDir.$fileName;
-							$parts = explode('/', $fullFilePath);
-							$file = array_pop($parts);
-							if (str_starts_with($file, '.')) {
-								continue;
+					} elseif ($fileContent !== false) {
+						$fullFilePath = $outDir . $fileName;
+						$parts = explode('/', $fullFilePath);
+						$file = array_pop($parts);
+						if (str_starts_with($file, '.')) {
+							continue;
+						}
+						$dir = '';
+						// If file name includes directories then need to make sure they exist.
+						foreach ($parts as $part) {
+							if (!is_dir($dir .= "/$part")) {
+								mkdir($dir);
 							}
-							$dir = '';
-							// If file name includes directories then need to make sure they exist.
-							foreach ($parts as $part) {
-								if (!is_dir($dir .= "/$part")) {
-									mkdir($dir);
-								}
-							}
-							// Write the content to a new file with the desired name and extension
-							if (preg_match("/\.xls$/i", $fileName) || preg_match("/\.xlsx$/i", $fileName) || preg_match("/\.csv$/i", $fileName) || preg_match("/\.docx$/i", $fileName)) {
-								file_put_contents(APP_PATH_TEMP.$fileName, $fileContent);
-								$fileName = $this->convertFileToPDF(APP_PATH_TEMP.$fileName, $fullFilePath);
-							} else {
-								file_put_contents($fullFilePath, $fileContent);
-							}
+						}
+						// Write the content to a new file with the desired name and extension
+						if (preg_match("/\.xls$/i", $fileName) || preg_match("/\.xlsx$/i", $fileName) || preg_match("/\.csv$/i", $fileName) || preg_match("/\.docx$/i", $fileName)) {
+							file_put_contents($fullFilePath, $fileContent);
+							$fileName = $this->convertFileToPDF($fullFilePath, APP_PATH_TEMP . $file);
+						} else {
+							file_put_contents($fullFilePath, $fileContent);
 						}
 					}
 				}
@@ -578,13 +577,17 @@ class GrantRepository extends AbstractExternalModule
 		$files = [];
 
 		$allFiles = scandir($dir);
-		$skip = [".", ".."];
+		$skip = ['.', '..'];
 		foreach ($allFiles as $filename) {
 			if (!in_array($filename, $skip)) {
 				if (is_dir($dir.$filename)) {
 					$files = array_merge($files, $this->inspectDir($dir.$filename."/", $linkdir.$filename."/"));
 				} elseif (!preg_match("/^\./", $filename)) {
-					$files[] = ['path' => $dir . $filename,'name' => $filename];
+                    // We don't want to serve any files that aren't our converted PDF files.
+					$extension = pathinfo($filename, PATHINFO_EXTENSION);
+					if ($extension == 'pdf') {
+						$files[] = ['path' => $dir . $filename, 'name' => $filename];
+					}
 				}
 			}
 		}
